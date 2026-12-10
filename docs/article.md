@@ -1,51 +1,31 @@
-# TypeSpec × openapi_first で、Rails のスキーマ駆動開発が気持ちよくなった
+# TypeSpec × openapi_first によるスキーマ駆動開発の体験がとても良かった
 
-Rails で API を作るとき、先に API 仕様を決めてから実装する進め方があります。
-今回は、その仕様を TypeSpec で書き、生成した OpenAPI を openapi_first gem で検証する構成を試しました。
+TypeSpec と openapi_first を組み合わせると、Rails の API が仕様に適合しているかを機械的に検証できます。
+型や必須項目の検証条件をテストへ書き写す手間が減り、仕様変更後も同じテストで実装を確かめられます。
+AI エージェントにも実装を任せやすくなります。
+このスキーマ駆動の開発体験がとても良かったので紹介します。
 
-良かったのは、仕様を変えたあと、実装が追従しているかを同じテストで確認できることです。
-レスポンスに必須項目を追加すると、その項目を返していない Rails の実装がテストで失敗する。
-実装を合わせると成功する。
-この流れを、項目ごとの契約チェックをテストに書き足さずに作れました。
+ここでいう API 契約は、リクエストとレスポンスの型や必須項目、HTTP ステータスなど、仕様に記述した条件です。
+その仕様を先に決め、ドキュメントと実装の検証に使う進め方を、この記事ではスキーマ駆動開発と呼びます。
 
-AI エージェントに実装を任せるときにも、この構成は役立つと考えています。
-実装と API 仕様が合っているかを共通の判定基準で確認できるので、レビューでは仕様の判断や業務の振る舞いに時間を使えます。
+この記事に合わせて、タスク管理 API のサンプルアプリを作りました。
+https://github.com/AudioStakes/rails-typespec-openapi-first-sample
 
-## API 仕様から検証条件を読み込めば、テストへ契約の条件を写す作業が減る
+Swagger UI から動作を試し、仕様変更 → テスト失敗 → 実装修正 → テスト成功を体験できます。
+以降はこのサンプルで説明します。
+セットアップと演習の手順は [README](https://github.com/AudioStakes/rails-typespec-openapi-first-sample#readme) を参照してください。
 
-先に API の入出力を決め、クライアントとサーバーがその仕様に沿って開発するのが **API First** の進め方です。
-この記事では、機械で読める API 仕様を先に定義し、それをドキュメントと実装の検証に使う進め方を **スキーマ駆動開発** と呼びます。
-Rails でこれを実践する一つの方法が、TypeSpec と openapi_first の組み合わせです。
+**動作確認に使用したバージョン**
 
-仕様を先に書いても、それに対応するテストの期待値を別々に管理すると、両方を更新する作業が残ります。
-たとえば、仕様では `status` が必須なのに、実装でもテストでも `id` と `title` しか確認していなければ、テストは通ってしまいます。
-仕様が変わったときも、テスト側に変更を写し忘れれば、その差を検出できません。
+| 技術 | バージョン |
+| --- | --- |
+| TypeSpec（`@typespec/compiler`） | 1.17.0 |
+| openapi_first | 4.2.0 |
 
-AI エージェントには実装とテストをまとめて依頼することがあります。
-その際、同じ解釈から実装とテストの期待値が作られると、両者が一致していても、合意した API 仕様との一致は別途確認する必要があります。
-これは人が書く場合にも起こる問題ですが、任せる作業が増えるほど、機械的に照合できる判定基準を置いておきたくなります。
+## TypeSpec なら、TypeScript に似た構文で API の型と操作を記述できる
 
-そこで、API の入力と出力の条件を仕様から直接読み込んで検証します。
-OpenAPI を直接書く方法もありますが、今回は記述するために TypeSpec、Rails で検証するために openapi_first を使いました。
-
-## TypeSpec を正本にして生成した OpenAPI が、仕様の表示と契約検証の共通基準になる
-
-[TypeSpec](https://typespec.io/) は、API の仕様を記述するための言語です。
-TypeScript に似た構文で型や操作を定義でき、OpenAPI などの形式へ出力できます。
-[OpenAPI](https://spec.openapis.org/oas/v3.1.0.html) は、HTTP API の仕様を記述するための標準です。
-[openapi_first](https://github.com/ahx/openapi_first) は、その定義に対するリクエストとレスポンスの検証を提供する Ruby gem で、Rails にも組み込めます。
-
-今回の構成では、TypeSpec から生成した同じ OpenAPI を、仕様の表示と実際の HTTP の入力と出力の検証に使います。
-
-```mermaid
-flowchart LR
-  T["TypeSpec<br/>API 契約の正本"] -->|生成| O["OpenAPI"]
-  O --> D["Swagger UI<br/>仕様の閲覧と API の実行"]
-  O --> I["openapi_first<br/>Rails への入力検証"]
-  O --> R["openapi_first + RSpec<br/>実際のレスポンスの検証"]
-```
-
-TypeSpec の書き味は、今回のタスク API の仕様から抜粋したコードを見るとつかめます。
+[TypeSpec](https://typespec.io/docs/language-basics/overview/) は、TypeScript に似た構文で API の型や操作を記述する言語です。
+サンプルの `api/main.tsp` にあるタスクの型を見てみます。
 
 ```typespec
 @minLength(1)
@@ -69,20 +49,160 @@ model CreateTask {
 }
 ```
 
-`TaskTitle` は 1〜100 文字の文字列、`TaskStatus` は三つの値のいずれかです。
-作成時の入力とレスポンスで `TaskTitle` を再利用できるので、同じ文字数の条件をそれぞれに書く必要がありません。
-モデルの項目は、`?` を付けなければ必須になります。
+`TaskTitle` は1〜100文字の文字列、`TaskStatus` は三つの値のいずれかです。
+プロパティは `?` を付けなければ必須になります。
+入力とレスポンスで `TaskTitle` を使い回せるので、文字数の条件を一度書けば済みます。
 
-実際の仕様では、この型に加えて `@get`、`@post`、`@route` などで HTTP の操作とレスポンスのステータスを定義しています。
-公式の [OpenAPI emitter](https://typespec.io/docs/emitters/openapi3/reference/emitter/) でコンパイルし、サンプルでは OpenAPI 3.1 の YAML を生成します。
-TypeSpec を API 契約の **唯一の正本（Single Source of Truth）** とし、生成した YAML は手で編集しません。
-仕様の変更は TypeSpec に加え、OpenAPI を再生成します。
+HTTP の操作も同じファイルに書きます。
+次は、一覧取得の定義を抜粋したものです。
 
-## レスポンス仕様に必須項目を追加すると、同じテストが返却漏れを検出する
+```typespec
+@route("/api/tasks")
+interface Tasks {
+  @get
+  list(@query status?: TaskStatus): Task[] | BadRequest;
+}
+```
 
-この組み合わせの良さを感じたのが、レスポンスの仕様を変更したときです。
-演習用に、タスクが完了しているかを表す `completed` を追加してみます。
-まず、レスポンス用の `Task` だけを変更します。
+`GET /api/tasks` はタスクの配列を返し、任意の `status` クエリで絞り込めます。
+`BadRequest` は、同じファイルに定義している400のエラーレスポンスです。
+ほかの操作も `@post`、`@patch`、`@route` などで定義しています。
+
+## TypeSpec を正本にして、OpenAPI を自動生成できる
+
+TypeSpec で書いた仕様は、[OpenAPI emitter](https://typespec.io/docs/emitters/openapi3/reference/emitter/) で OpenAPI に変換できます。
+OpenAPI は HTTP API の仕様を記述するための標準で、仕様の表示や検証に使えるツールがあります。
+標準 CLI `tsp compile` で、`api/main.tsp` から OpenAPI を生成します。
+
+```sh
+npx --no-install tsp compile api/main.tsp --emit @typespec/openapi3
+```
+
+`npx --no-install` でインストール済みの CLI を呼び出し、`--emit` で OpenAPI emitter を指定しています。
+出力先などは `tspconfig.yaml` から読み込み、このサンプルでは `openapi/openapi.yaml` を生成します。
+
+生成した同じ OpenAPI を、Swagger UI、Rails の入力検証、RSpec の契約テストで共有します。
+Swagger UI の表示には YAML の配信と assets の配置も必要で、準備と起動の手順は README にまとめています。
+
+```mermaid
+flowchart LR
+  T["TypeSpec<br/>API 契約の正本"] -->|生成| O["OpenAPI"]
+  O --> D["Swagger UI<br/>仕様の閲覧と API の実行"]
+  O --> I["openapi_first<br/>Rails への入力検証"]
+  O --> R["openapi_first + RSpec<br/>実際の応答の検証"]
+```
+
+TypeSpec を API 契約の唯一の正本（Single Source of Truth）とし、生成した YAML は手で編集しません。
+CI では再生成した結果との比較と契約テストを実行し、再生成忘れや YAML だけの変更も検出します。
+
+:::details 生成物の同期を標準 CLI で確認する
+
+OpenAPI を一時ディレクトリへ生成し、保存済みの YAML と比較してから RSpec を実行します。
+
+```sh
+generated_dir=$(mktemp -d) &&
+  npx --no-install tsp compile api/main.tsp \
+    --emit @typespec/openapi3 --output-dir "$generated_dir" &&
+  diff -u openapi/openapi.yaml "$generated_dir/openapi.yaml" &&
+  bundle exec rspec
+```
+
+生成物に差があれば `diff` が失敗し、RSpec へ進みません。
+
+:::
+
+## openapi_first は OpenAPI に基づいて、実際のリクエストとレスポンスを検証できる
+
+[openapi_first](https://github.com/ahx/openapi_first/blob/v4.2.0/README.md) は、OpenAPI に基づく検証を提供する Ruby gem です。
+生成した OpenAPI を Rails の初期化時に一度登録し、実行時の入力検証と RSpec の契約テストで共有します。
+
+```ruby
+# config/initializers/openapi_first.rb から抜粋
+OpenapiFirst.register(Rails.root.join("openapi/openapi.yaml"))
+```
+
+入力は `OpenapiFirst::Middlewares::RequestValidation` で検証します。
+
+- 型、文字数、enum などの制約に合わない入力を、コントローラーの処理前に拒否します。
+- `POST /api/tasks` に `{}` を送ると、必須の `title` がないため400を返し、タスクを保存しません。
+- サンプルでは `/api` 以下に適用し、Swagger UI の HTML や assets は対象から外しています。
+
+サンプルは `request.env[OpenapiFirst::REQUEST]` の検証結果から入力を取得します。
+値の扱いの詳細は README を参照してください。
+Rails の `params` が自動的に置き換わるわけではありません。
+
+レスポンスの検証には、[公式が推奨している Contract Testing](https://github.com/ahx/openapi_first/blob/v4.2.0/README.md#response-validation) を使います。
+RSpec の request spec が送受信した内容を観測します。
+Rails 環境を読み込んだ後の、主要な設定の抜粋です。
+
+```ruby
+# spec/support/openapi_contract.rb から抜粋
+OpenapiFirst::Test.setup do |test|
+  test.ignored_unknown_status = []
+end
+
+OpenapiFirst::Test.observe(Rails.application)
+```
+
+`Test.setup` は設定、`Test.observe` は実際の HTTP の観測を担当します。
+通常の API 実行では入力を検証し、RSpec 実行時には入力とレスポンスを検証する構成です。
+
+このサンプルではエラー応答も検証するため、`ignored_unknown_status = []` としています。
+
+既存の request spec から、タスク作成のテストを抜粋します。
+
+```ruby
+it "saves a task with the default status and returns it" do
+  expect { post "/api/tasks", params: { title: "Review the API" }, as: :json }
+    .to change(Task, :count).by(1)
+
+  task = Task.last
+  expect(task.attributes).to include("title" => "Review the API", "status" => "todo")
+  expect(response).to have_http_status(:created)
+  expect(response.parsed_body).to include("id" => task.id, "title" => task.title, "status" => "todo")
+end
+```
+
+型や必須項目の照合は openapi_first に任せ、初期状態が `todo` であることや DB に保存されることは通常の expectation でも確認します。
+契約への適合と、業務上の正しさを両方確かめる役割分担です。
+
+:::details エラー応答の検証には設定と補足処理を加えている
+
+`ignored_unknown_status` の既定値は `[401, 404, 500]` です。
+利用版の契約テストでは、定義済みのステータスでも、この一覧に含まれる応答の不適合は例外になりません。
+不正入力を意図して送るテストの設定や、通常の観測では検証が省かれる415応答の補足検証を含む全体は、[契約テストの設定ファイル](https://github.com/AudioStakes/rails-typespec-openapi-first-sample/blob/7e536a1990c132a0e5b200ffaf793ea296643867/spec/support/openapi_contract.rb)を参照してください。
+
+:::
+
+## 仕様に変更を加えたあとも、同じテストで API 契約への適合を確認できる
+
+実際に試す場合は、次の「演習の準備」を済ませた作業コピーで進めてください。
+
+:::details 演習の準備
+
+[README](https://github.com/AudioStakes/rails-typespec-openapi-first-sample#readme)の動作環境に合わせて、リポジトリのルートで依存関係と DB を準備します。
+
+```sh
+bundle install
+npm ci
+bundle exec rails db:prepare
+```
+
+元のアプリと DB を保つため、README の「実装や仕様を変更するための作業コピー」を作り、以降の変更とコマンドはその中で行います。
+
+:::
+
+まず、変更前の OpenAPI を生成し、RSpec が成功することを確認します。
+
+```sh
+npx --no-install tsp compile api/main.tsp --emit @typespec/openapi3
+bundle exec rspec
+```
+
+結果は `36 examples, 0 failures` です。
+
+タスクが完了しているかを表す `completed` を、レスポンスに追加することにします。
+`api/main.tsp` の `Task` だけを変更します。
 
 ```diff
  model Task {
@@ -94,124 +214,75 @@ TypeSpec を API 契約の **唯一の正本（Single Source of Truth）** と�
 ```
 
 `completed` は必須の boolean です。
-入力用のモデルは変更しないので、API を呼ぶ側がこの値を送る必要はありません。
-OpenAPI を再生成して、既存のテストを実行します。
+入力用のモデルは変えないので、呼び出す側がこの値を送る必要はありません。
+OpenAPI を再生成して、先ほどと同じ request spec を実行します。
 
 ```sh
-npm run openapi
+npx --no-install tsp compile api/main.tsp --emit @typespec/openapi3
 bundle exec rspec
 ```
 
-Rails の実装はまだ `completed` を返していないため、テストは次のエラーで失敗します。
-サンプルで実行した結果の抜粋です。
+Rails はまだ `completed` を返していないため、テストは失敗します。
+実行結果の抜粋です。
 
 ```text
 OpenapiFirst::ResponseInvalidError:
   Response body is invalid: object at root is missing required properties: completed
 
-35 examples, 11 failures
+36 examples, 12 failures
 ```
 
-ここでは、既存のテストに `completed` の存在を確認する assertion を追加していません。
-新しい OpenAPI を読み込んだ openapi_first が、実際のレスポンスに必須項目がないことを検出しました。
-仕様に一行を加えたことで、同じテストの検証条件が変わったことがわかります。
+テストファイルを変えず、`completed` の expectation も追加していません。
+新しい OpenAPI を読み込んだ openapi_first が、必須項目の欠落を検出しました。
+TypeSpec の変更が、そのまま検証条件になっています。
 
-次に、Rails の JSON を作る処理を変更します。
-`status` が `done` のときだけ `true` を返すことにします。
+次に、`app/controllers/api/tasks_controller.rb` の JSON を作る処理を変更します。
+`status` が `done` のときだけ `true` を返すようにします。
 
 ```diff
 -      task.attributes.slice("id", "title", "status")
 +      task.attributes.slice("id", "title", "status").merge("completed" => task.status == "done")
 ```
 
-サンプルのチェックをもう一度実行します。
+同じ RSpec を実行すると、`36 examples, 0 failures` に戻ります。
 
 ```sh
-bin/check
+bundle exec rspec
 ```
 
-```text
-OpenAPI matches api/main.tsp.
-...
-35 examples, 0 failures
-```
+仕様の条件をテストへ書き写さずに、同じテストで失敗 → 成功を確認できました。
+仕様変更の確認が楽になったと感じたのは、この部分です。
 
-この演習では、仕様を変えたあとにテストファイルを変更していません。
-同じ API を実行するテストが、新しい契約では失敗し、実装を合わせると成功しました。
-仕様を変更するたびに契約の条件をテストの期待値へ写す作業が減り、実装すべきことに集中しやすくなります。
+追加した契約が検証するのは、`completed` の存在と boolean 型です。
+すべてのタスクで `false` を返しても、この条件は満たします。
+`done` のときだけ `true` になるという業務上の意味まで保証するには、別途テストを追加する必要があります。
+また、既存の応答が変更後の契約にも適合していれば、仕様変更による失敗は起きません。
 
-この時点で追加の契約が検証しているのは、`completed` が存在し、その値が boolean であることです。
-すべてのタスクで `false` を返しても、この型の条件は満たします。
-`status` が `done` のときだけ `true` になるという意味の正しさは、業務動作のテストで確認する必要があります。
+## API 仕様への適合を機械的に検証できるので、AI エージェントに実装を任せやすくなる
 
-## openapi_first は実行時の入力と、RSpec で実行したレスポンスを契約に照合する
+AI エージェントが実装とテストを同じ誤解から作ると、両者が一致していても API 仕様とはずれている可能性があります。
+TypeSpec を共通の判定基準にすると、確認を次のように分担できます。
 
-この検証を動かすため、サンプルでは生成したファイルを登録しています。
+- 合意した仕様から検証条件を読み込み、テストで実行した API の契約違反を検出する。
+- 生成物の同期確認と契約テストを CI でも実行し、同じ判定基準を共有する。
+- レビューでは TypeSpec の差分、仕様の妥当性、業務の振る舞いを確認する。
 
-```ruby
-OpenapiFirst.register(Rails.root.join("openapi/openapi.yaml"))
-```
+検証対象は、テストで実行した経路と条件に限られます。
+認証認可や業務上の正しさ、入力値や分岐の網羅は、別途テストで確認します。
 
-入力は、API の入口に置いたリクエスト検証用ミドルウェアが確認します。
-たとえば `POST /api/tasks` に `{}` を送ると、必須の `title` がないため 400 を返します。
-型、文字数、enum なども OpenAPI の定義から検証するので、契約に合わない入力をコントローラーの処理前に拒否できます。
+## おわりに
 
-レスポンスは、RSpec の request spec が実際に送受信した内容を契約へ照合します。
-サンプルでは `OpenapiFirst::Test.setup` でテストの検証を設定し、`OpenapiFirst::Test.observe(Rails.application)` で Rails アプリの実際の入出力を検証するようにしています。
-HTTP ステータス、Content-Type、本文の型や必須項目が検証対象です。
-通常の API 実行では入力を検証し、RSpec 実行時には入力とレスポンスの両方を検証する構成にしています。
+TypeSpec で決めた契約をテストへ写し直さず、実際の API と照合できることが、この組み合わせの良さです。
+[サンプル](https://github.com/AudioStakes/rails-typespec-openapi-first-sample)で `completed` を追加し、仕様変更 → テスト失敗 → 実装修正 → テスト成功をぜひ試してみてください。
 
-request spec には、API を呼ぶ操作や、DB への保存などの期待を引き続き書きます。
-その実行に契約との照合が加わるため、既存のテストを新しい仕様で検証できたという仕組みです。
+## 参考文献
 
-## AI エージェントに任せた実装も、合意した API 仕様への適合を確認できる
-
-仕様を判定基準にできると、AI エージェントへの依頼も具体的になります。
-たとえば、合意した TypeSpec の変更を用意したうえで、次のように実装を依頼できます。
-
-> API 契約は `api/main.tsp` を正本とします。
-> レスポンスに必須の `completed: boolean` を追加しました。
-> `status` が `done` のとき `true`、それ以外は `false` を返すように Rails を変更してください。
-> OpenAPI を再生成し、`bin/check` が成功することを確認してください。
-> 契約を満たすために仕様を緩めたり、契約検証を無効にしたりせず、仕様変更が必要なら理由を提示してください。
-> `completed` と `status` の関係は型だけでは検証できないため、業務動作のテストも追加してください。
-
-テストで実行したレスポンスに、仕様で定義した必須項目が不足していれば、契約検証がその項目を示します。
-エージェントも人も、その結果を受けて修正し、同じチェックで確認できます。
-エージェントが自分で書いたテストの期待値だけに頼らず、合意した仕様からのフィードバックを使える構成です。
-
-サンプルでは、その前段に生成物の同期チェックも置いています。
-`bin/check` は TypeSpec を一時ディレクトリで再コンパイルし、保存済みの OpenAPI と比較してから RSpec を実行します。
-TypeSpec を更新して YAML の再生成を忘れた場合も、YAML だけを手で変更した場合も、ここで不一致を検出します。
-CI も同じコマンドを使うので、ローカルだけの確認手順になりません。
-
-## 契約検証は機械に任せ、仕様の妥当性はレビューで、業務動作はテストで確認する
-
-契約検証が照合するレスポンスは、テストで実行したものです。
-テストで実行していない経路や条件について、レスポンスの正しさまで保証されるわけではありません。
-request spec でどの操作とケースを実行するかは、引き続き設計します。
-今回の TypeSpec から Rails のコントローラーや migration を自動生成する構成でもありません。
-保存、検索、認可などの振る舞いは Rails に実装します。
-
-仕様そのものの判断も残ります。
-TypeSpec と実装を両方変えれば、意図しない仕様変更でも契約に適合してしまう可能性があります。
-生成物の同期チェックは「決めた仕様が正しいか」までは判断しないので、レビューでは TypeSpec の差分と業務要件を確認します。
-
-契約との照合を機械に任せられる分、エージェントへの依頼とレビューを、仕様の判断、保存や更新の振る舞い、エラー時の扱い、コードの読みやすさへ向けられます。
-
-## サンプルで、仕様変更によるテストの失敗と実装修正による成功を体験できる
-
-今回試した構成を、[TypeSpec × openapi_first × Rails のサンプルリポジトリ](https://github.com/AudioStakes/rails-typespec-openapi-first-sample) に用意しています。
-タスクの作成、一覧、詳細、更新だけの小さな API で、ブラウザーからの操作は Swagger UI にまとめています。
-アプリの起動と変更の手順は、リポジトリの README にあります。
-
-まず Swagger UI から正常な入力を送り、続けて必須項目のない入力が 400 になることを確認できます。
-README の段階 3 では実装から `status` の返却を外し、段階 4 ではこの記事の `completed` を追加します。
-どちらも作業コピーで行うため、元のアプリと DB を保ったまま、契約違反の検出と修正を試せます。
-
-とくに試してほしいのは、段階 4 でテストファイルを変更せず、仕様と実装を順番に変更する流れです。
-TypeSpec で決めた仕様が OpenAPI を通して検証条件になり、Rails がその契約に適合したかを同じテストで確かめられる。
-この小さな変更を一度試すと、仕様を正本にして開発する手応えが得られると思います。
-
-動作確認には Rails 8.1.3.1、TypeSpec 1.17.0、openapi_first 4.2.0 を使用しました。
-サンプルでは Ruby と Node.js の版と依存の lockfile も固定しています。
+- [TypeSpec 公式ドキュメント：言語の概要](https://typespec.io/docs/language-basics/overview/)
+- [TypeSpec 1.17.0 の公式リポジトリ](https://github.com/microsoft/typespec/tree/typespec-stable%401.17.0)
+- [TypeSpec 公式ドキュメント：OpenAPI emitter](https://typespec.io/docs/emitters/openapi3/reference/emitter/)
+- [TypeSpec 公式ドキュメント：CLI の使い方](https://typespec.io/docs/handbook/cli/)
+- [OpenAPI Specification 3.1.0](https://spec.openapis.org/oas/v3.1.0.html)
+- [openapi_first v4.2.0 README](https://github.com/ahx/openapi_first/blob/v4.2.0/README.md)
+- [openapi_first v4.2.0 の公式 Rails サンプル](https://github.com/ahx/openapi_first/tree/v4.2.0/examples/rails_app)
+- [openapi_first v4.2.0 の契約テストの実装](https://github.com/ahx/openapi_first/blob/v4.2.0/lib/openapi_first/test.rb)と[設定および既定値](https://github.com/ahx/openapi_first/blob/v4.2.0/lib/openapi_first/test/configuration.rb)
+- [Rails Guides：Rails on Rack](https://guides.rubyonrails.org/v8.1/rails_on_rack.html)

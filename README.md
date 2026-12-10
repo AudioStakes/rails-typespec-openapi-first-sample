@@ -289,9 +289,10 @@ openapi_first 4.2.0 が通常の観測処理では検証を省く 415 につい�
 
 ## 直接依存
 
-Ruby は Rails 8.1.3.1、sqlite3、Puma、openapi_first 4.2.0、rspec-rails 8.0.4 を使います。
+Ruby は Rails 8.1.3.1、sqlite3 2.9.6、Puma 7.2.1、openapi_first 4.2.0、rspec-rails 8.0.4 を使います。
 JSON の互換性のため `json` を 2.21.2 に制約し、Windows と JRuby 用に `tzinfo-data` を宣言しています。
 rspec-rails は development と test のグループだけに含めています。
+lockfile では Rack 3.2.7、契約検証の `json_schemer` 2.5.0 に解決しています。
 
 Node.js の直接依存は、公式の TypeSpec compiler/http/openapi/openapi3（すべて 1.17.0）と `swagger-ui-dist` 5.33.1 です。
 Swagger UI はビルド済み配布物を使うため、このアプリ用の JavaScript バンドラーは不要です。
